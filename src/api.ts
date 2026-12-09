@@ -1,0 +1,103 @@
+import type { Intake, Result, WorkflowEvent } from './data'
+
+export type Answer = { answer?: string; specialty?: string; adapter?: string; routingConfidence?: number; fallback?: boolean; partial?: boolean }
+export type Question = { question: string; options: string[]; specialty?: string }
+
+async function request(base: string, path: string, body?: unknown, signal?: AbortSignal) {
+  if (!base.trim()) throw new Error('Configure a Python backend URL in Settings first.')
+  const origin = new URL(base.trim())
+  if (!['http:', 'https:'].includes(origin.protocol)) throw new Error('Use an HTTP or HTTPS backend URL.')
+  const timeout = AbortSignal.timeout(body ? 180000 : 10000)
+  try {
+    const response = await fetch(`${origin.href.replace(/\/+$/, '')}${path}`, {
+      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    })
+    if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}.`)
+    return response
+  } catch (error) {
+    if (timeout.aborted) throw new Error('The backend request timed out. No complete result was received.')
+    if (error instanceof TypeError) throw new Error('Could not reach the backend. Check the URL, CORS settings and connection.')
+    throw error
+  }
+}
+
+export const checkBackend = (base: string) => request(base, '/health')
+
+function validateResult(value: unknown): Result {
+  if (!value || typeof value !== 'object' || !('specialists' in value) || !Array.isArray(value.specialists) || !value.specialists.every((specialty) => typeof specialty === 'string')) {
+    throw new Error('The backend returned an unexpected consultation format.')
+  }
+  const result = value as Result
+  const text = (item: unknown) => typeof item === 'string' && item.trim() ? item : undefined
+  const summary = text(result.summary)
+  return {
+    specialists: [...new Set(result.specialists)],
+    duration: typeof result.duration === 'number' && Number.isFinite(result.duration) && result.duration >= 0 ? result.duration : undefined,
+    summary,
+    assessments: Array.isArray(result.assessments) ? result.assessments.filter(item => item && text(item.specialty) && text(item.content)) : undefined,
+    differential: Array.isArray(result.differential) ? result.differential.filter(item => text(item)) : undefined,
+    workup: text(result.workup),
+    management: text(result.management),
+    notes: text(result.notes),
+    partial: result.partial === true || !summary,
+  }
+}
+
+// The Python HTTP wrapper should map these endpoints to process_case() and infer_medical.py.
+// Consultations accept JSON results or an NDJSON stream of { event } / { result } records.
+export async function consult(base: string, body: Intake, onEvent: (event: WorkflowEvent) => void, signal: AbortSignal) {
+  const response = await request(base, '/consultations', body, signal)
+  if (!response.headers.get('content-type')?.includes('ndjson') || !response.body) return validateResult(await response.json())
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  let result: Result | undefined
+  function parse(line: string) {
+    if (!line.trim()) return
+    const item = JSON.parse(line)
+    if (item.event && typeof item.event.message === 'string' && ['triage', 'specialists', 'synthesis'].includes(item.event.stage)) {
+      const event = item.event
+      onEvent({
+        stage: event.stage,
+        message: event.message,
+        specialists: Array.isArray(event.specialists) ? event.specialists.filter((s: unknown) => typeof s === 'string') : undefined,
+        active: typeof event.active === 'string' ? event.active : undefined,
+        completed: typeof event.completed === 'string' ? event.completed : undefined,
+      })
+    }
+    if (item.result) result = validateResult(item.result)
+  }
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += value
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      lines.forEach(parse)
+    }
+    parse(buffer)
+  } catch (error) {
+    if (result && !signal.aborted) return { ...(result as Result), partial: true }
+    if (error instanceof DOMException && error.name === 'TimeoutError') throw new Error('The consultation stream timed out.')
+    throw error
+  } finally {
+    reader.releaseLock()
+  }
+  if (!result) throw new Error('The stream ended before a report was received. The activity log remains available.')
+  return result
+}
+
+export async function answerQuestion(base: string, question: Question, signal: AbortSignal): Promise<Answer> {
+  const value = await (await request(base, '/mcq', question, signal)).json()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The backend returned an unexpected answer format.')
+  const answer = typeof value.answer === 'string' && value.answer.trim() ? value.answer : undefined
+  return {
+    answer,
+    specialty: typeof value.specialty === 'string' ? value.specialty : undefined,
+    adapter: typeof value.adapter === 'string' ? value.adapter : undefined,
+    routingConfidence: typeof value.routingConfidence === 'number' && value.routingConfidence >= 0 && value.routingConfidence <= 1 ? value.routingConfidence : undefined,
+    fallback: typeof value.fallback === 'boolean' ? value.fallback : undefined,
+    partial: value.partial === true || !answer,
+  }
+}

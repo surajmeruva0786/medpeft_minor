@@ -1,0 +1,58 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  --font-heading: 'Manrope', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --color-navy: #102c3d;
+  --color-ink: #172b3a;
+  --color-muted: #526478;
+  --color-med: #08796f;
+  --color-clinical: #0d9488;
+  --color-line: #e2e8f0;
+  --color-canvas: #f5f7fa;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+  body { color: var(--color-ink); background: white; font-size: 14px; }
+  h1, h2, h3 { font-family: var(--font-heading); }
+  button:not(:disabled), summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@keyframes signal { to { stroke-dashoffset: -52; } }
+@keyframes emerge { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@utility signal-line { animation: signal 3s linear infinite; }
+@utility emerge { animation: emerge .25s ease-out both; }
+@utility diagram-grid {
+  background-image: radial-gradient(#52758166 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+@media print {
+  body { background: white; }
+  .print-hide { display: none !important; }
+  #report { display: block !important; width: 100%; }
+  #report details > * { display: block !important; }
+}
