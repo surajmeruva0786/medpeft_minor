@@ -4,8 +4,9 @@ import { Landing, Login } from './Landing'
 import { History, IntakeView, Orchestration, Report, type Run } from './Clinical'
 import { About, Analytics, Architecture, Models, Overview, QA, Settings, type Config } from './Research'
 import { Brand, Button, Badge, input } from './ui'
-import { makeExample, nav, sample, sampleResult, type CaseRecord, type Intake, type Result, type WorkflowEvent } from './data'
+import { makeExample, nav, sample, sampleDetails, sampleResult, type CaseRecord, type Intake, type Result, type WorkflowEvent } from './data'
 import { consult } from './api'
+import savedReport from './saved-example.json'
 
 const icons = [LayoutDashboard, ClipboardList, HistoryIcon, CircleHelp, Cpu, ChartNoAxesColumnIncreasing, GitBranch, SettingsIcon, BookOpen]
 const empty = (): Intake => ({ narrative: '', details: {} })
@@ -92,10 +93,18 @@ export default function App() {
         await pause(700)
         result = sampleResult
       } else {
-        result = await consult(config.url, data, emit, controller.signal)
+        try {
+          result = await consult(config.url, data, emit, controller.signal)
+        } catch (error) {
+          const exactExample = data.narrative === sample && Object.keys(data.details).length === Object.keys(sampleDetails).length &&
+            Object.entries(sampleDetails).every(([field, value]) => data.details[field as keyof typeof sampleDetails] === value)
+          if (controller.signal.aborted || config.url.trim() || !exactExample) throw error
+          result = { ...savedReport, savedExample: true }
+          emit({ stage: 'synthesis', specialists: result.specialists, message: 'Loaded a previously generated example. Live analysis could not finish.' })
+        }
       }
       if (controller.signal.aborted) return
-      const record = { id: `MP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, gemini: !demo && !config.url.trim(), title: demo ? 'Acute chest pain' : result.specialists.join(' + ') || 'Consultation', created: new Date(started).toISOString(), input: data, result, demo }
+      const record = { id: `MP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, gemini: !demo && !config.url.trim(), title: result.savedExample ? 'Acute chest pain · Saved example' : demo ? 'Acute chest pain' : result.specialists.join(' + ') || 'Consultation', created: new Date(started).toISOString(), input: data, result, demo }
       setRecords(previous => [record, ...previous])
       setRun(previous => previous?.started === started ? { ...previous, state: 'done', finished: Date.now(), record } : previous)
     } catch (error) {

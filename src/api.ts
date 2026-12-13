@@ -23,7 +23,7 @@ async function request(base: string, path: string, body?: object, signal?: Abort
     return response
   } catch (error) {
     if (timeout.aborted) throw new Error('The backend request timed out. No complete result was received.')
-    if (error instanceof TypeError) throw new Error('Could not reach the backend. Check the URL, CORS settings and connection.')
+    if (error instanceof TypeError) throw new Error(custom ? 'Could not reach the custom backend. Check the URL and connection.' : 'Connection to MedPEFTLLM interrupted. Check your connection and retry.')
     throw error
   }
 }
@@ -53,6 +53,23 @@ function validateResult(value: unknown): Result {
 // The Python HTTP wrapper should map these endpoints to process_case() and infer_medical.py.
 // Consultations accept JSON results or an NDJSON stream of { event } / { result } records.
 export async function consult(base: string, body: Intake, onEvent: (event: WorkflowEvent) => void, signal: AbortSignal) {
+  if (base.trim()) return streamConsultation(base, body, onEvent, signal)
+  const deadline = AbortSignal.timeout(45000)
+  try {
+    return await streamConsultation(base, body, onEvent, AbortSignal.any([signal, deadline]))
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof Error && /quota|API key|HTTP 40[013]|invalid case/i.test(error.message)) throw error
+    onEvent({ stage: 'triage', message: 'Live stream interrupted. Requesting a single-pass report…' })
+    const response = await request('', '/report', body, AbortSignal.any([signal, AbortSignal.timeout(45000)]))
+    const report = validateResult(await response.json())
+    onEvent({ stage: 'specialists', specialists: report.specialists, message: 'Specialist assessments received in one response.' })
+    onEvent({ stage: 'synthesis', message: 'Single-pass report received.' })
+    return report
+  }
+}
+
+async function streamConsultation(base: string, body: Intake, onEvent: (event: WorkflowEvent) => void, signal: AbortSignal) {
   const response = await request(base, '/consultations', body, signal)
   if (!response.headers.get('content-type')?.includes('ndjson') || !response.body) return validateResult(await response.json())
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()

@@ -142,7 +142,11 @@ export async function handleRequest(
       if (
         result &&
         Object.keys(properties).every((k) =>
-          Array.isArray(result[k]) ? result[k].every(valid) : valid(result[k]),
+          k === 'assessments'
+            ? Array.isArray(result[k])
+            : Array.isArray(result[k])
+              ? result[k].every(valid)
+              : valid(result[k]),
         )
       )
         return result
@@ -198,7 +202,7 @@ export async function handleRequest(
       )
         throw new Failure(400, 'Enter a question, four choices and a valid specialty.')
     } else if (
-      action !== 'consultations' ||
+      (action !== 'consultations' && action !== 'report') ||
       !valid(narrative) ||
       narrative.length > 10000 ||
       !details ||
@@ -210,6 +214,55 @@ export async function handleRequest(
     }
     const started = Date.now()
     const input = mcq ? { question, options } : { narrative, details }
+    if (action === 'report') {
+      // A single JSON response avoids reliance on long-lived streaming connections.
+      const report = await generate(
+        'In one pass, select one to three relevant specialties, write a short assessment from each perspective and synthesize a concise educational report. Include a ranked differential, further evaluation, management considerations and limitations.',
+        input,
+        {
+          assessments: {
+            type: 'ARRAY',
+            minItems: 1,
+            maxItems: 3,
+            items: {
+              type: 'OBJECT',
+              properties: {
+                specialty: { type: 'STRING', enum: [...domains, 'Generalist'] },
+                content: string,
+              },
+              required: ['specialty', 'content'],
+            },
+          },
+          summary: string,
+          differential: strings,
+          workup: string,
+          management: string,
+          notes: string,
+        },
+      )
+      const reviews = report.assessments
+      if (
+        !Array.isArray(reviews) ||
+        !reviews.length ||
+        reviews.length > 3 ||
+        !reviews.every(
+          (r) => r && [...domains, 'Generalist'].includes(r.specialty) && valid(r.content),
+        ) ||
+        !Array.isArray(report.differential) ||
+        !['summary', 'workup', 'management', 'notes'].every((k) => valid(report[k]))
+      ) {
+        throw new Failure(502, invalid)
+      }
+      res.end(
+        JSON.stringify({
+          ...report,
+          specialists: reviews.map((r) => r.specialty),
+          duration: (Date.now() - started) / 1000,
+          partial: !report.differential.length,
+        }),
+      )
+      return
+    }
     if (!mcq) {
       res.setHeader('Content-Type', 'application/x-ndjson')
       res.setHeader('Cache-Control', 'no-store, no-transform')

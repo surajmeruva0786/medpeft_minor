@@ -13,12 +13,13 @@ export const specialists = [
   { name: 'Pathology', id: 'pathology', icon: Microscope, description: 'Disease mechanisms and laboratory findings.' },
 ]
 export const sample = 'A 65-year-old male with long-standing hypertension presents with sudden severe tearing chest pain radiating to his scapula, shortness of breath and diaphoresis. Chest X-ray shows mediastinal widening and a blunted aortic knob. Blood pressure is 185/110 mmHg.'
+export const sampleDetails = { Age: '65', Sex: 'Male', 'Vital signs': 'BP 185/110 mmHg' }
 export const fields = ['Age', 'Sex', 'Medical history', 'Symptoms', 'Medication', 'Allergies', 'Vital signs', 'Investigation findings'] as const
 export type Intake = { narrative: string; details: Partial<Record<(typeof fields)[number], string>> }
 export type Stage = 'triage' | 'specialists' | 'synthesis'
 export type WorkflowEvent = { stage: Stage; message: string; specialists?: string[]; active?: string; completed?: string }
 export type Findings = { summary?: string; assessments?: { specialty: string; content: string }[]; differential?: string[]; workup?: string; management?: string }
-export type Result = Findings & { specialists: string[]; duration?: number; partial?: boolean; notes?: string }
+export type Result = Findings & { savedExample?: boolean; specialists: string[]; duration?: number; partial?: boolean; notes?: string }
 export type CaseRecord = { id: string; title: string; created: string; input: Intake; result: Result; demo: boolean; gemini?: boolean }
 export const sampleResult: Result = { specialists: ['Cardiology', 'Radiology'], duration: 74.77, partial: true, notes: 'The source transcript was not provided. Only the supplied specialty selections and observed execution duration are shown. No findings were reconstructed.' }
 export const makeExample = (): CaseRecord => ({ id: 'MP-DEMO-01', title: 'Acute chest pain', created: new Date().toISOString(), input: { narrative: sample, details: {} }, result: sampleResult, demo: true })

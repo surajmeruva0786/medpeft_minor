@@ -1,0 +1,32 @@
+{
+  "summary": "A 65-year-old male with chronic hypertension presents with classic features of a potential aortic dissection, specifically sudden-onset tearing chest pain radiating to the back accompanied by hypertensive emergency and radiographic evidence of mediastinal widening.",
+  "differential": [
+    "Acute Aortic Dissection",
+    "Acute Myocardial Infarction",
+    "Pulmonary Embolism",
+    "Esophageal Rupture (Boerhaave syndrome)"
+  ],
+  "workup": "Urgent CT angiography (CTA) of the chest is required for definitive diagnosis and classification. Concurrently, obtain serial ECGs and cardiac biomarkers (troponins) to rule out myocardial infarction, and consider bedside echocardiography to assess for pericardial effusion or aortic regurgitation.",
+  "management": "Immediate stabilization of heart rate and blood pressure is required (target systolic BP 100-120 mmHg, heart rate <60 bpm, typically using beta-blockers). Surgical consultation must be initiated immediately for suspected Type A dissection. Avoid anticoagulation until dissection is definitively excluded.",
+  "notes": "Saved synthetic example from a previous run. There is strong consensus across specialties regarding the clinical suspicion for aortic dissection. No significant disagreements were identified. Limitations include the lack of physical examination details regarding pulse deficits or blood pressure discrepancies between limbs, which would further support the diagnosis.",
+  "specialists": [
+    "Cardiology",
+    "Radiology",
+    "Surgery"
+  ],
+  "assessments": [
+    {
+      "specialty": "Cardiology",
+      "content": "The clinical presentation of tearing chest pain radiating to the back in a hypertensive patient is highly suggestive of acute aortic dissection. Differential diagnoses include acute myocardial infarction or pulmonary embolism, but the widened mediastinum on imaging necessitates urgent exclusion of aortic pathology. Immediate diagnostic confirmation via CT angiography of the chest is required, alongside emergent blood pressure management to reduce aortic wall stress."
+    },
+    {
+      "specialty": "Radiology",
+      "content": "The clinical presentation of acute tearing chest pain radiating to the back in the setting of hypertension, combined with mediastinal widening on chest X-ray, is highly suggestive of an acute aortic dissection. Differential considerations include acute myocardial infarction or pulmonary embolism, though the radiographic findings specifically point toward aortic pathology. A CT angiogram of the chest with contrast is the gold-standard diagnostic test to confirm the presence and extent of an aortic dissection and classify its involvement of the ascending aorta."
+    },
+    {
+      "specialty": "Surgery",
+      "content": "The clinical presentation of acute, tearing chest pain radiating to the back in the setting of hypertension and a widened mediastinum strongly suggests an acute aortic dissection, necessitating urgent surgical evaluation. Plausible differential diagnoses include acute myocardial infarction and pulmonary embolism, which share similar high-acuity symptomatology. A CT angiography of the chest is the discriminating test of choice to confirm the diagnosis and determine the extent of the dissection for immediate surgical planning."
+    }
+  ],
+  "partial": false
+}
