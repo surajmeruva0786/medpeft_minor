@@ -24,15 +24,15 @@ export type CaseRecord = { id: string; title: string; created: string; input: In
 export const sampleResult: Result = { specialists: ['Cardiology', 'Radiology'], duration: 74.77, partial: true, notes: 'The source transcript was not provided. Only the supplied specialty selections and observed execution duration are shown. No findings were reconstructed.' }
 export const makeExample = (): CaseRecord => ({ id: 'MP-DEMO-01', title: 'Acute chest pain', created: new Date().toISOString(), input: { narrative: sample, details: {} }, result: sampleResult, demo: true })
 export const metrics = [
-  { value: '10', label: 'Specialty adapters', note: 'Modular QLoRA experts' },
-  { value: '559', label: 'Benchmark questions', note: 'HPAI and USMLE evaluation' },
-  { value: '93.25%', label: 'Original HPAI routing agreement', note: 'Specialty classification' },
-  { value: '92.19s', label: 'Mean consultation latency', note: 'Observed research runs' },
+  { value: '10', label: 'Specialist adapters', note: 'One shared 4-bit backbone' },
+  { value: '85%', label: 'Router validation accuracy', note: 'Embedding-based routing' },
+  { value: '74%', label: 'MedQA accuracy', note: 'Enhanced inference · 1,273 test questions' },
+  { value: '66%', label: 'MedMCQA accuracy', note: 'Enhanced inference · 4,183 validation questions' },
 ]
 export const comparison = [
-  { benchmark: 'HPAI', Base: 55.99, Generalist: 27.02, 'Specialist MoE': 29.85 },
-  { benchmark: 'USMLE', Base: 57, Generalist: 25, 'Specialist MoE': 43 },
+  { benchmark: 'MedQA', 'Single-pass': 70, Enhanced: 74 },
+  { benchmark: 'MedMCQA', 'Single-pass': 64, Enhanced: 66 },
 ]
 export const nav = [
-  ['overview', 'Overview'], ['intake', 'New Consultation'], ['history', 'Case History'], ['qa', 'Medical Q&A'], ['models', 'Specialist Models'], ['analytics', 'Research Analytics'], ['architecture', 'System Architecture'], ['settings', 'Settings'], ['about', 'About'],
+  ['overview', 'Overview'], ['intake', 'New Consultation'], ['history', 'Case History'], ['qa', 'Medical Q&A'], ['models', 'Specialist Adapters'], ['analytics', 'Research Analytics'], ['architecture', 'System Architecture'], ['settings', 'Settings'], ['about', 'About'],
 ] as const

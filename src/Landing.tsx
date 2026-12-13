@@ -22,20 +22,20 @@ export function NetworkVisual() {
         <g fill="none" stroke="#08796f" strokeWidth="2" strokeDasharray="3 23" className="signal-line"><path d="M174 136H208V93H234 M208 136V181H234 M384 93H414V136H437 M384 181H414V136"/></g>
         <circle cx="208" cy="136" r="2.5" fill="#08796f"/><circle cx="414" cy="136" r="2.5" fill="#08796f"/>
       </svg>
-      <FlowNode x={4} y={41} width={26} name="Case routing" detail="Select specialties" />
+      <FlowNode x={4} y={41} width={26} name="Adaptive triage" detail="Rank specialties" />
       <FlowNode x={38} y={25} width={27} name="Cardiology" detail="First review" accent />
       <FlowNode x={38} y={58} width={27} name="Radiology" detail="Second review" accent />
-      <FlowNode x={72} y={41} width={25} name="Combine reviews" detail="Synthesis agent" />
+      <FlowNode x={72} y={41} width={25} name="Base model" detail="Combine reviews" />
       <div className="absolute top-[76%] left-[72%] w-[25%] rounded-sm border border-[#acbbb9] bg-white px-1 py-2 text-center text-xs font-semibold @min-[360px]:text-sm">Case report</div>
     </div>
-    <div className="border-t border-[#c7d4d0] px-4 py-3 text-sm text-muted sm:px-5">Shared model: <span className="font-mono text-ink">Qwen2.5-7B-Instruct</span></div>
+    <div className="border-t border-[#c7d4d0] px-4 py-3 text-sm text-muted sm:px-5">Research backbone · 4-bit <span className="font-mono text-ink">Qwen2.5-7B-Instruct</span></div>
   </div>
 }
 
 const steps = [
-  { title: 'Route the case', body: 'The triage manager reads the case narrative and selects the relevant specialties.' },
-  { title: 'Run the specialists', body: 'The selected models review the case one at a time. Each produces its own assessment.' },
-  { title: 'Assemble the report', body: 'The synthesis agent combines the assessments into a report for a human reviewer.' },
+  { title: 'Route the case', body: 'Adaptive triage ranks specialties by relevance and limits how many review the case.' },
+  { title: 'Review in sequence', body: 'Each selected specialist adapter uses the shared backbone to write a separate assessment.' },
+  { title: 'Assemble the report', body: 'The base model combines the assessments into a summary, possible diagnoses and a proposed work-up.' },
 ]
 
 export function Landing() {
@@ -59,18 +59,18 @@ export function Landing() {
         <figure className="min-w-0"><NetworkVisual/><figcaption className="mt-3 text-sm text-muted"><strong className="font-semibold text-navy">Figure 1.</strong> An example consultation for acute chest pain.</figcaption></figure>
       </div>
     </section>
-    <section aria-label="Original study results" className="border-b border-line bg-white">
+    <section aria-label="Extended Med-PEFT results" className="border-b border-line bg-white">
       <div className={`${shell} py-6 sm:py-7`}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4"><h2 className="text-base font-bold text-navy">Original study results</h2><a href="#analytics" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-med hover:underline">Methods and results <ArrowRight size={15}/></a></div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4"><h2 className="text-base font-bold text-navy">Extended Med-PEFT results</h2><a href="#analytics" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-med hover:underline">Methods and results <ArrowRight size={15}/></a></div>
         <div className="mt-2 grid grid-cols-2 gap-y-5 lg:grid-cols-4">{metrics.map((metric, i) => <div key={metric.label} className={`${i ? 'lg:border-l lg:border-line lg:pl-7' : ''} ${i % 2 ? 'border-l border-line pl-4' : 'pr-3'}`}><div className="font-heading text-[33px] leading-[1.1] font-extrabold tracking-[-.055em] text-navy sm:text-[41px]">{metric.value}</div><div className="mt-1 font-semibold text-navy">{metric.label}</div><div className="mt-1 text-sm text-muted">{metric.note}</div></div>)}</div>
       </div>
     </section>
     <section id="specialties-section" className="scroll-mt-4 bg-canvas"><div className={`${shell} py-12 sm:py-[58px]`}>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h2 className="text-3xl font-bold tracking-tight text-navy">Specialties</h2><p className="mt-2 text-base text-muted">Ten specialist adapters share the same foundation model.</p></div><LinkButton href="#models" variant="secondary">View the model directory</LinkButton></div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h2 className="text-3xl font-bold tracking-tight text-navy">Specialties</h2><p className="mt-2 text-base text-muted">Ten specialist adapters build on a generalist trained with medical explanations.</p></div><LinkButton href="#models" variant="secondary">View specialist adapters</LinkButton></div>
       <ul className="grid gap-x-8 md:grid-cols-2">{specialists.map(({ name, id }, index) => <li key={id} className="border-t border-[#d3dedc]"><a href={`#models/${id}`} className="group flex min-h-12 items-center gap-4 py-2.5 hover:text-med"><span className="font-mono text-xs text-muted">{String(index + 1).padStart(2, '0')}</span><span className="font-semibold">{name}</span><ChevronRight size={15} className="ml-auto shrink-0 text-muted group-hover:text-med"/></a></li>)}</ul>
     </div></section>
     <section id="workflow-section" className={`${shell} scroll-mt-4 py-14 sm:py-20`}><h2 className="text-3xl font-bold tracking-tight text-navy">From case notes to a report</h2><ol className="mt-7 grid gap-6 md:grid-cols-3">{steps.map(({ title, body }, i) => <li key={title} className="border-t border-[#a8c6be] pt-4"><span className="font-mono text-sm text-med">0{i+1}</span><h3 className="mt-2 text-xl font-bold text-navy">{title}</h3><p className="mt-2 leading-relaxed text-muted">{body}</p></li>)}</ol></section>
-    <section className="bg-[#edf6f3]"><div className={`${shell} flex flex-wrap items-center justify-between gap-5 py-12`}><div><h2 className="text-3xl font-bold tracking-tight text-navy">System architecture</h2><p className="mt-2 text-base text-muted">See how the router, 4-bit foundation model, and QLoRA adapters work together.</p></div><LinkButton href="#architecture" variant="dark">View architecture <ArrowRight size={16}/></LinkButton></div></section>
+    <section className="bg-[#edf6f3]"><div className={`${shell} flex flex-wrap items-center justify-between gap-5 py-12`}><div><h2 className="text-3xl font-bold tracking-tight text-navy">System architecture</h2><p className="mt-2 text-base text-muted">Explore rationale training, adaptive routing and the two inference workflows.</p></div><LinkButton href="#architecture" variant="dark">View architecture <ArrowRight size={16}/></LinkButton></div></section>
     <footer className="bg-navy text-[#c3d7e0]"><div className={`${shell} grid gap-7 py-9 sm:grid-cols-[1fr_1fr_auto]`}><Brand inverse/><div><p className="font-semibold text-white">Department of DSAI, IIIT Naya Raipur</p><p className="mt-2">Academic research prototype. Human review required.</p></div><a href="#about" className="inline-flex min-h-11 items-center gap-2 text-white hover:underline">About the project <ArrowRight size={16}/></a></div></footer>
   </div>
 }

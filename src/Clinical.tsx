@@ -14,15 +14,15 @@ export function IntakeView({ value, change, onRun, onSave, savedDraft, demo, gem
         <Disclosure title={<span>Structured case details <span className="ml-1 font-normal text-muted">· Optional</span></span>}><div className="grid gap-3 sm:grid-cols-2">{fields.map(field => <label key={field} className="grid gap-1.5 font-semibold text-navy">{field}<input className={input} inputMode={field === 'Age' ? 'numeric' : undefined} value={value.details[field] ?? ''} onChange={e => set({ ...value, details: { ...value.details, [field]: e.target.value } })}/></label>)}</div></Disclosure>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5"><div className="flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={() => { onSave(value); setSaved(true) }} disabled={!value.narrative.trim()}><Save size={16}/> Save draft</Button>{savedDraft && !saved && <Button variant="quiet" onClick={() => set(savedDraft)}>Restore saved draft</Button>}{saved && <span role="status" className="text-med">Draft saved for this session.</span>}</div><Button type="submit" disabled={!value.narrative.trim() || busy}><Play size={16}/> Run Clinical Analysis</Button></div>
       </form>
-      <aside className={`${panel} grid gap-3 p-5`}><h2 className="text-lg font-bold text-navy">What happens next</h2><ol className="list-decimal space-y-2 pl-5 text-muted"><li>The triage manager selects the specialties.</li><li>The selected specialists review the case one at a time.</li><li>The synthesis agent combines the reviews into a report.</li></ol><Notice>{demo ? 'The demo only replays the acute chest pain case.' : gemini ? 'This case goes to MedPEFTLLM for simulated specialist reviews.' : 'Live mode sends the case to your configured backend.'} Do not enter real patient information.</Notice></aside>
+      <aside className={`${panel} grid gap-3 p-5`}><h2 className="text-lg font-bold text-navy">What happens next</h2><ol className="list-decimal space-y-2 pl-5 text-muted"><li>Adaptive triage selects the most relevant specialties.</li><li>The selected specialists review the case one at a time.</li><li>Synthesis combines the reviews into a structured report.</li></ol><Notice>{demo ? 'The demo only replays the acute chest pain case.' : gemini ? 'This case goes to MedPEFTLLM for simulated specialist reviews.' : 'Live mode sends the case to your configured backend.'} Do not enter real patient information.</Notice></aside>
     </div>
   </>
 }
 
 export type Run = { started: number; finished?: number; demo: boolean; events: (WorkflowEvent & { at: number })[]; state: 'running' | 'done' | 'error' | 'cancelled'; error?: string; record?: CaseRecord }
 const stages: { id: Stage; title: string; icon: typeof Activity; description: string }[] = [
-  { id: 'triage', title: 'Triage', icon: GitBranch, description: 'Select specialties' },
-  { id: 'specialists', title: 'Specialist review', icon: Network, description: 'Run models in order' },
+  { id: 'triage', title: 'Adaptive triage', icon: GitBranch, description: 'Select specialties' },
+  { id: 'specialists', title: 'Specialist review', icon: Network, description: 'Review in sequence' },
   { id: 'synthesis', title: 'Synthesis', icon: Layers3, description: 'Assemble the report' },
 ]
 
