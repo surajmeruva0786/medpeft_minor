@@ -20,7 +20,7 @@ Avoid patient-specific prescriptions or doses. Stay within the assigned medical 
 const string = { type: 'STRING' }
 const strings = { type: 'ARRAY', items: string }
 const valid = (v: unknown): v is string => typeof v === 'string' && !!v.trim()
-const invalid = 'Gemini returned an incomplete response. Please retry.'
+const invalid = 'MedPEFTLLM returned an incomplete response. Please retry.'
 
 class Failure extends Error {
   status: number
@@ -48,44 +48,55 @@ export async function handleRequest(
   const stop = new AbortController()
   res.on('close', () => stop.abort())
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(150000)])
-  const model = modelOverride || 'gemini-3.5-flash'
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model)
+  const primary = modelOverride?.trim() || 'gemini-3.1-flash-lite'
+  const backup = primary === 'gemini-3.1-flash-lite' ? 'gemini-3.5-flash' : 'gemini-3.1-flash-lite'
+  const endpoint = (id: string) =>
+    'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(id)
+  let preferred = primary
+
   async function generate(task: string, data: unknown, properties: Record<string, unknown>) {
-    if (!heartbeat) return generateOnce(task, data, properties, signal)
-    // Retry only the stalled stage, preserving any completed reviews.
-    for (let attempt = 0; ; attempt++) {
-      const deadline = AbortSignal.timeout('summary' in properties ? 55000 : 35000)
+    // Keep the working model for subsequent stages within this request.
+    const first = preferred
+    const second = first === primary ? backup : primary
+    for (const model of [first, second]) {
+      const deadline = AbortSignal.timeout('summary' in properties ? 30000 : 15000)
       try {
-        return await generateOnce(task, data, properties, AbortSignal.any([signal, deadline]))
+        const result = await generateOnce(
+          model,
+          task,
+          data,
+          properties,
+          AbortSignal.any([signal, deadline]),
+        )
+        preferred = model
+        return result
       } catch (error) {
         if (signal.aborted) throw error
-        const transient =
+        const recoverable =
           deadline.aborted ||
           error instanceof TypeError ||
-          (error instanceof Failure && error.status === 503)
-        if (!transient || attempt > 0) {
-          if (deadline.aborted)
-            throw new Failure(
-              504,
-              'Gemini took too long to respond after a retry. Please run the case again.',
-            )
+          error instanceof SyntaxError ||
+          (error instanceof Failure && [404, 429, 503].includes(error.status))
+        if (!recoverable || model === second) {
+          if (deadline.aborted) throw new Failure(504, 'MedPEFTLLM timed out. Please retry the case.')
           throw error
         }
-        send({
-          event: { ...currentStage, message: 'Gemini response delayed. Retrying this stage once…' },
-        })
+        if (heartbeat)
+          send({ event: { ...currentStage, message: 'Switching to a backup model for this stage…' } })
       }
     }
+    throw new Failure(503, 'MedPEFTLLM is unavailable. Please retry later.')
   }
 
   let currentStage: { stage: string; active?: string } = { stage: 'triage' }
   async function generateOnce(
+    model: string,
     task: string,
     data: unknown,
     properties: Record<string, unknown>,
     requestSignal: AbortSignal,
   ) {
-    const response = await fetch(url + ':generateContent', {
+    const response = await fetch(endpoint(model) + ':generateContent', {
       method: 'POST',
       signal: requestSignal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key! },
@@ -107,14 +118,15 @@ export async function handleRequest(
         },
       }),
     })
-    if ([502, 503, 504].includes(response.status))
-      throw new Failure(503, 'Gemini is temporarily unavailable. Please try again later.')
+    if (response.status === 404) throw new Failure(404, 'The configured model could not be found.')
+    if (response.status >= 500 || response.status === 408)
+      throw new Failure(503, 'MedPEFTLLM is temporarily unavailable. Please try again later.')
     if (response.status === 429)
-      throw new Failure(429, 'Gemini quota or rate limit reached. Retry later.')
+      throw new Failure(429, 'MedPEFTLLM quota or rate limit reached. Retry later.')
     if (!response.ok)
       throw new Failure(
         502,
-        'Gemini request failed (HTTP ' +
+        'MedPEFTLLM request failed (HTTP ' +
           response.status +
           '). Check model access and server configuration.',
       )
@@ -145,10 +157,15 @@ export async function handleRequest(
         'Set GEMINI_API_KEY in Vercel and redeploy, or enable demonstration mode in Settings.',
       )
     if (req.method === 'GET') {
-      const response = await fetch(url, { signal, headers: { 'x-goog-api-key': key } })
-      if (!response.ok) throw new Failure(502, 'Check the Gemini key and model access.')
-      res.end(JSON.stringify({ model }))
-      return
+      for (const id of [primary, backup]) {
+        const response = await fetch(endpoint(id), { signal, headers: { 'x-goog-api-key': key } })
+        if (response.ok) {
+          res.end(JSON.stringify({ model: 'MedPEFTLLM' }))
+          return
+        }
+        if ([400, 401, 403].includes(response.status)) break
+      }
+      throw new Failure(502, 'Check the server API key and model access.')
     }
     if (req.method !== 'POST') throw new Failure(405, 'Use POST.')
     if (req.headers['content-type']?.split(';')[0] !== 'application/json')
@@ -246,7 +263,7 @@ export async function handleRequest(
         JSON.stringify({
           specialty: role,
           fallback: !selected.length,
-          adapter: 'Gemini simulation',
+          adapter: 'MedPEFTLLM',
           answer: winner
             ? 'ABCD'[winner.index] + '. ' + options[winner.index] + ' — ' + winner.explanation
             : 'No consensus across three votes.',
@@ -276,7 +293,10 @@ export async function handleRequest(
       )
       if (!valid(review.content)) throw new Failure(502, invalid)
       assessments.push({ specialty: name, content: review.content })
-      send({ event: { stage: 'specialists', completed: name, message: name + ' review complete.' } })
+      send({
+        event: { stage: 'specialists', completed: name, message: name + ' review complete.' },
+        checkpoint: { specialists: selected, assessments, partial: true },
+      })
     }
     currentStage = { stage: 'synthesis' }
     send({ event: { stage: 'synthesis', message: 'Reconciling the assessments…' } })
@@ -307,7 +327,7 @@ export async function handleRequest(
         ? e
         : new Failure(
             502,
-            signal.aborted ? 'Gemini timed out.' : 'Unable to reach Gemini. Please retry.',
+            signal.aborted ? 'MedPEFTLLM timed out.' : 'Unable to reach MedPEFTLLM. Please retry.',
           )
     if (!res.headersSent) res.statusCode = failure.status
     res.end(JSON.stringify({ error: failure.message }) + '\n')

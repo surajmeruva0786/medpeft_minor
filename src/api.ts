@@ -19,7 +19,7 @@ async function request(base: string, path: string, body?: object, signal?: Abort
       const detail = custom ? null : await response.json().catch(() => null)
       throw new Error(detail?.error || `Backend returned HTTP ${response.status}.`)
     }
-    if (!custom && !response.headers.get('content-type')?.includes('json')) throw new Error('Gemini endpoint unavailable.')
+    if (!custom && !response.headers.get('content-type')?.includes('json')) throw new Error('MedPEFTLLM endpoint unavailable.')
     return response
   } catch (error) {
     if (timeout.aborted) throw new Error('The backend request timed out. No complete result was received.')
@@ -58,6 +58,7 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   let result: Result | undefined
+  let checkpoint: Result | undefined
   function parse(line: string) {
     if (!line.trim()) return
     const item = JSON.parse(line)
@@ -72,6 +73,7 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
         completed: typeof event.completed === 'string' ? event.completed : undefined,
       })
     }
+    if (!base.trim() && item.checkpoint) checkpoint = validateResult(item.checkpoint)
     if (item.result) result = validateResult(item.result)
   }
   try {
@@ -85,7 +87,12 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
     }
     parse(buffer)
   } catch (error) {
-    if (result && !signal.aborted) return { ...(result as Result), partial: true }
+    if (signal.aborted) throw error
+    if (result) return result
+    if (checkpoint) {
+      const reason = error instanceof Error && !(error instanceof TypeError) ? error.message : 'Connection interrupted.'
+      return { ...(checkpoint as Result), partial: true, notes: reason + ' Only completed reviews are available. Synthesis did not finish.' }
+    }
     if (error instanceof TypeError && !signal.aborted) {
       throw new Error('The connection closed before the report arrived. Return to case intake and retry your saved input.')
     }
@@ -94,6 +101,7 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
   } finally {
     reader.releaseLock()
   }
+  if (!result && checkpoint) return { ...(checkpoint as Result), notes: 'Connection closed before synthesis. Only completed reviews are available.' }
   if (!result) throw new Error('The stream ended before a report was received. The activity log remains available.')
   return result
 }
