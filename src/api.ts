@@ -3,17 +3,23 @@ import type { Intake, Result, WorkflowEvent } from './data'
 export type Answer = { answer?: string; specialty?: string; adapter?: string; routingConfidence?: number; fallback?: boolean; partial?: boolean }
 export type Question = { question: string; options: string[]; specialty?: string }
 
-async function request(base: string, path: string, body?: unknown, signal?: AbortSignal) {
-  if (!base.trim()) throw new Error('Configure a Python backend URL in Settings first.')
-  const origin = new URL(base.trim())
+async function request(base: string, path: string, body?: object, signal?: AbortSignal) {
+  const custom = !!base.trim()
+  const origin = custom ? new URL(base.trim()) : new URL('/api/medpeft', window.location.origin)
+  const url = custom ? origin.href.replace(/\/+$/, '') + path : origin.href
+  const payload = custom ? body : { ...body, action: path.slice(1) }
   if (!['http:', 'https:'].includes(origin.protocol)) throw new Error('Use an HTTP or HTTPS backend URL.')
   const timeout = AbortSignal.timeout(body ? 180000 : 10000)
   try {
-    const response = await fetch(`${origin.href.replace(/\/+$/, '')}${path}`, {
-      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    const response = await fetch(url, {
+      ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     })
-    if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}.`)
+    if (!response.ok) {
+      const detail = custom ? null : await response.json().catch(() => null)
+      throw new Error(detail?.error || `Backend returned HTTP ${response.status}.`)
+    }
+    if (!custom && !response.headers.get('content-type')?.includes('json')) throw new Error('Gemini endpoint unavailable.')
     return response
   } catch (error) {
     if (timeout.aborted) throw new Error('The backend request timed out. No complete result was received.')
@@ -55,6 +61,7 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
   function parse(line: string) {
     if (!line.trim()) return
     const item = JSON.parse(line)
+    if (typeof item.error === "string") throw new Error(item.error)
     if (item.event && typeof item.event.message === 'string' && ['triage', 'specialists', 'synthesis'].includes(item.event.stage)) {
       const event = item.event
       onEvent({

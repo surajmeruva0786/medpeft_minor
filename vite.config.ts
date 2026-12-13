@@ -1,4 +1,5 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
+import { handleRequest } from './api/medpeft'
+import { loadEnv, defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import fs from 'node:fs'
@@ -19,7 +20,16 @@ export default defineConfig(({ mode }) => {
       minify: !emitSourcemaps,
     },
     plugins: [
-react(),
+      react(),
+      {
+        name: 'medpeft-api',
+        configureServer(server) {
+          const env = loadEnv(mode, process.cwd(), 'GEMINI_')
+          server.middlewares.use('/api/medpeft', (req, res) => {
+            void handleRequest(req, res, env.GEMINI_API_KEY, env.GEMINI_MODEL)
+          })
+        },
+      },
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),
       figmaPublicDirSync(),

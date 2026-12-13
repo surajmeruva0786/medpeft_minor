@@ -19,13 +19,13 @@ export type Stage = 'triage' | 'specialists' | 'synthesis'
 export type WorkflowEvent = { stage: Stage; message: string; specialists?: string[]; active?: string; completed?: string }
 export type Findings = { summary?: string; assessments?: { specialty: string; content: string }[]; differential?: string[]; workup?: string; management?: string }
 export type Result = Findings & { specialists: string[]; duration?: number; partial?: boolean; notes?: string }
-export type CaseRecord = { id: string; title: string; created: string; input: Intake; result: Result; demo: boolean }
+export type CaseRecord = { id: string; title: string; created: string; input: Intake; result: Result; demo: boolean; gemini?: boolean }
 export const sampleResult: Result = { specialists: ['Cardiology', 'Radiology'], duration: 74.77, partial: true, notes: 'The source transcript was not provided. Only the supplied specialty selections and observed execution duration are shown. No findings were reconstructed.' }
 export const makeExample = (): CaseRecord => ({ id: 'MP-DEMO-01', title: 'Acute chest pain', created: new Date().toISOString(), input: { narrative: sample, details: {} }, result: sampleResult, demo: true })
 export const metrics = [
   { value: '10', label: 'Specialty adapters', note: 'Modular QLoRA experts' },
   { value: '559', label: 'Benchmark questions', note: 'HPAI and USMLE evaluation' },
-  { value: '93.25%', label: 'HPAI routing accuracy', note: 'Specialty classification' },
+  { value: '93.25%', label: 'Original HPAI routing agreement', note: 'Specialty classification' },
   { value: '92.19s', label: 'Mean consultation latency', note: 'Observed research runs' },
 ]
 export const comparison = [
