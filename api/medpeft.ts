@@ -44,15 +44,50 @@ export async function handleRequest(
 ) {
   res.setHeader('Cache-Control', 'no-store')
   const send = (data: unknown) => res.write(JSON.stringify(data) + '\n')
+  let heartbeat: ReturnType<typeof setInterval> | undefined
   const stop = new AbortController()
   res.on('close', () => stop.abort())
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(150000)])
   const model = modelOverride || 'gemini-3.5-flash'
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model)
   async function generate(task: string, data: unknown, properties: Record<string, unknown>) {
+    if (!heartbeat) return generateOnce(task, data, properties, signal)
+    // Retry only the stalled stage, preserving any completed reviews.
+    for (let attempt = 0; ; attempt++) {
+      const deadline = AbortSignal.timeout('summary' in properties ? 55000 : 35000)
+      try {
+        return await generateOnce(task, data, properties, AbortSignal.any([signal, deadline]))
+      } catch (error) {
+        if (signal.aborted) throw error
+        const transient =
+          deadline.aborted ||
+          error instanceof TypeError ||
+          (error instanceof Failure && error.status === 503)
+        if (!transient || attempt > 0) {
+          if (deadline.aborted)
+            throw new Failure(
+              504,
+              'Gemini took too long to respond after a retry. Please run the case again.',
+            )
+          throw error
+        }
+        send({
+          event: { ...currentStage, message: 'Gemini response delayed. Retrying this stage once…' },
+        })
+      }
+    }
+  }
+
+  let currentStage: { stage: string; active?: string } = { stage: 'triage' }
+  async function generateOnce(
+    task: string,
+    data: unknown,
+    properties: Record<string, unknown>,
+    requestSignal: AbortSignal,
+  ) {
     const response = await fetch(url + ':generateContent', {
       method: 'POST',
-      signal,
+      signal: requestSignal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key! },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: policy + '\n' + task }] },
@@ -72,6 +107,8 @@ export async function handleRequest(
         },
       }),
     })
+    if ([502, 503, 504].includes(response.status))
+      throw new Failure(503, 'Gemini is temporarily unavailable. Please try again later.')
     if (response.status === 429)
       throw new Failure(429, 'Gemini quota or rate limit reached. Retry later.')
     if (!response.ok)
@@ -158,6 +195,11 @@ export async function handleRequest(
     const input = mcq ? { question, options } : { narrative, details }
     if (!mcq) {
       res.setHeader('Content-Type', 'application/x-ndjson')
+      res.setHeader('Cache-Control', 'no-store, no-transform')
+      // Blank lines keep the stream active without adding timeline entries.
+      heartbeat = setInterval(() => {
+        if (!res.destroyed && !res.writableEnded) res.write('\n')
+      }, 10000)
       send({ event: { stage: 'triage', message: 'Identifying relevant specialties…' } })
     }
     let selected: string[] = []
@@ -216,6 +258,7 @@ export async function handleRequest(
     if (!selected.length) selected = ['Generalist']
     const assessments = []
     for (const name of selected) {
+      currentStage = { stage: 'specialists', active: name }
       send({
         event: {
           stage: 'specialists',
@@ -235,6 +278,7 @@ export async function handleRequest(
       assessments.push({ specialty: name, content: review.content })
       send({ event: { stage: 'specialists', completed: name, message: name + ' review complete.' } })
     }
+    currentStage = { stage: 'synthesis' }
     send({ event: { stage: 'synthesis', message: 'Reconciling the assessments…' } })
     const report = await generate(
       'As a neutral generalist, reconcile the reviews against the case. Summarize, rank supported differential diagnoses with brief evidence, describe further workup and educational management considerations. Explain disagreements and limitations in notes.',
@@ -267,5 +311,7 @@ export async function handleRequest(
           )
     if (!res.headersSent) res.statusCode = failure.status
     res.end(JSON.stringify({ error: failure.message }) + '\n')
+  } finally {
+    clearInterval(heartbeat)
   }
 }

@@ -86,6 +86,9 @@ export async function consult(base: string, body: Intake, onEvent: (event: Workf
     parse(buffer)
   } catch (error) {
     if (result && !signal.aborted) return { ...(result as Result), partial: true }
+    if (error instanceof TypeError && !signal.aborted) {
+      throw new Error('The connection closed before the report arrived. Return to case intake and retry your saved input.')
+    }
     if (error instanceof DOMException && error.name === 'TimeoutError') throw new Error('The consultation stream timed out.')
     throw error
   } finally {

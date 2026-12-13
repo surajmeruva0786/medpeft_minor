@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/medpeft.ts": { "maxDuration": 180 }
+  }
+}
